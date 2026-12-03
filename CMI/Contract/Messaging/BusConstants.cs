@@ -67,6 +67,7 @@
         public const string AssetManagerPrepareForRecognition = "m.asset.manager.prepareForRecognition";
         public const string AssetManagerPrepareForTransformation = "m.asset.manager.prepareForTransformation";
         public const string AssetManagerRecognitionPostProcessing = "m.asset.manager.recognitionPostProcessing";
+        public const string AssetManagerDeleteViewerFiles = "m.asset.manager.deleteViewerFiles";
 
         public const string AssetManagerUpdatePrimaerdatenAuftragStatusMessageQueue = "m.asset.manager.updatePrimaerdatenAuftragStatus";
 

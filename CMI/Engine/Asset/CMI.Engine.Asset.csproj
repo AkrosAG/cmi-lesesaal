@@ -195,6 +195,8 @@
     <Compile Include="RenderEngine.cs" />
     <Compile Include="PreProcess\ScanProcessor.cs" />
     <Compile Include="Solr\SolrRecord.cs" />
+    <Compile Include="Solr\SolrEngine.cs" />
+    <Compile Include="ManifestHelper.cs" />
     <Compile Include="Solr\SolrConnectionInfo.cs" />
     <Compile Include="StreamUtility.cs" />
     <Compile Include="TextEngine.cs" />

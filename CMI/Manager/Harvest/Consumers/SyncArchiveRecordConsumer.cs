@@ -106,19 +106,22 @@ namespace CMI.Manager.Harvest.Consumers
 
                         var elasticRecord = await GetElasticArchiveRecord(archiveRecord.ArchiveRecordId);
 
+                        // If the primary data is no longer public, the already processed primary data must be removed
+                        if (elasticRecord != null && !(archiveRecord.Security.PrimaryDataDownloadAccessToken?.Contains(AccessRoles.RoleOe2) == true &&
+                                                       archiveRecord.Security.PrimaryDataFulltextAccessToken?.Contains(AccessRoles.RoleOe2) == true))
+                        {
+                            await DeleteProcessedPrimarydata(context, elasticRecord);
+                            // The manifest link is obsolete, as the primary data has been deleted
+                            elasticRecord.ManifestLink = null;
+                        }
+
                         // Does the AIS data provide a primary data link?
                         if (string.IsNullOrEmpty(archiveRecord.Metadata.PrimaryDataLink))
                         {
                             // Did the old record have a primary data link?
                             if (elasticRecord != null && !string.IsNullOrEmpty(elasticRecord.PrimaryDataLink))
                             {
-                                var epDel = await context.GetSendEndpoint(new Uri(context.SourceAddress, BusConstants.CacheDeleteFile));
-                                await epDel.Send<IDeleteFileFromCache>(new
-                                {
-                                    archiveRecord.ArchiveRecordId
-                                });
-                                Log.Information("Put {CommandName} message on cache queue with mutation ID: {MutationId}",
-                                    nameof(IDeleteFileFromCache), context.Message.MutationId);
+                                await DeleteProcessedPrimarydata(context, elasticRecord);
                             }
 
                             await UpdateArchiveRecord(context, message, archiveRecord, false);
@@ -165,6 +168,7 @@ namespace CMI.Manager.Harvest.Consumers
                         elasticRecord = await GetElasticArchiveRecord(message.ArchiveRecordId);
                         if (elasticRecord != null)
                         {
+                            await DeleteProcessedPrimarydata(context, elasticRecord);
                             await DeleteElasticRecord(context, message);
                         }
                         else
@@ -182,6 +186,28 @@ namespace CMI.Manager.Harvest.Consumers
                     default:
                         throw new NotSupportedException($"The action: {message.Action} is not a supported action name!");
                 }
+            }
+        }
+
+        private static async Task DeleteProcessedPrimarydata(ConsumeContext<ISyncArchiveRecord> context, ElasticArchiveRecord elasticRecord)
+        {
+            var epDelCache = await context.GetSendEndpoint(new Uri(context.SourceAddress, BusConstants.CacheDeleteFile));
+            await epDelCache.Send<IDeleteFileFromCache>(new
+            {
+                elasticRecord.ArchiveRecordId
+            });
+            Log.Information("Put {CommandName} message on cache queue with mutation ID: {MutationId}",
+                nameof(IDeleteFileFromCache), context.Message.MutationId);
+
+            if (!string.IsNullOrWhiteSpace(elasticRecord.ManifestLink))
+            {
+                var epDelIiif = await context.GetSendEndpoint(new Uri(context.SourceAddress, BusConstants.AssetManagerDeleteViewerFiles));
+                await epDelIiif.Send<IDeleteViewerFiles>(new
+                {
+                    elasticRecord.ManifestLink
+                });
+                Log.Information("Put {CommandName} message on asset queue with mutation ID: {MutationId}",
+                    nameof(IDeleteViewerFiles), context.Message.MutationId);
             }
         }
 

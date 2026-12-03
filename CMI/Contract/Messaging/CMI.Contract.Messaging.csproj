@@ -48,6 +48,7 @@
     <Compile Include="ArchiveRecordAppendPackage.cs" />
     <Compile Include="AssetReady.cs" />
     <Compile Include="BusConstants.cs" />
+    <Compile Include="IDeleteViewerFiles.cs" />
     <Compile Include="CacheConnectionInfoRequest.cs" />
     <Compile Include="CacheConnectionInfoResponse.cs" />
     <Compile Include="CollectionRequestsAndResponses.cs" />
