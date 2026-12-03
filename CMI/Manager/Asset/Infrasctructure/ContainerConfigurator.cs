@@ -54,6 +54,8 @@ namespace CMI.Manager.Asset.Infrasctructure
             builder.RegisterType<PostProcessCombineTextDocuments>().AsSelf();
             builder.RegisterType<PostProcessJp2Converter>().AsSelf();
             builder.Register(GetSolrConnectionInfo).As<SolrConnectionInfo>();
+            builder.RegisterType<SolrEngine>().As<ISolrEngine>();
+            builder.RegisterType<ManifestHelper>().As<IManifestHelper>();
             builder.RegisterType<PostProcessIiifOcrIndexer>().AsSelf();
             builder.Register(GetAssetPreparationSettings).As<AssetPreparationSettings>();
             builder.RegisterType<PreProcessAnalyzerDetectAndFlagLargeDimensions>().AsSelf();
