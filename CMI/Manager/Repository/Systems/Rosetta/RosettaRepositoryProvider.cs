@@ -64,7 +64,8 @@ namespace CMI.Manager.Repository.Systems.Rosetta
                 await UpdatePrimaerdatenAuftragStatus(primaerdatenAuftragId, currentStatus);
                 var archiveRecord = indexClient.GetResponse<FindArchiveRecordResponse>(new FindArchiveRecordRequest { ArchiveRecordId = archiveRecordId }).Result.Message.ElasticArchiveRecord;
                
-                var repositoryPackage = await BuildRepositoryPackageAsync(archiveRecord, zipFileName);
+                var metsXml = File.ReadAllText(Path.Combine(Settings.Default.TempStoragePath, packageId, "ie.xml"));
+                var repositoryPackage = await BuildRepositoryPackageAsync(archiveRecord, metsXml, zipFileName);
                 // ToDo: fileTypesToIgnore
                 if (createMetadataXml)
                 {
@@ -91,14 +92,11 @@ namespace CMI.Manager.Repository.Systems.Rosetta
         public async Task<RepositoryPackageInfoResult> ReadPackageMetadata(ElasticArchiveRecord elasticArchiveRecord)
         {
             Log.Information("Read Package Metadata {PrimaryDataLink} for archiveRecord {archiveRecordId}", elasticArchiveRecord.PrimaryDataLink, elasticArchiveRecord.ArchiveRecordId);
-            var success = await rosettaDataAccess.ExportIntellectualEntity(Settings.Default.TempStoragePath, elasticArchiveRecord.PrimaryDataLink);
-            if(success)
+            var metsXml = await rosettaDataAccess.GetIntellectualEntityMets(elasticArchiveRecord.PrimaryDataLink);
+            if (!string.IsNullOrEmpty(metsXml))
             {
                 // Zip file name not important here, because we are not creating a zip file
-                var package = await BuildRepositoryPackageAsync(elasticArchiveRecord, string.Empty);
-
-                // Make sure that the temporary folder is deleted
-                DeleteTemporaryDirectory(Path.Combine(Settings.Default.TempStoragePath, elasticArchiveRecord.PrimaryDataLink));
+                var package = await BuildRepositoryPackageAsync(elasticArchiveRecord, metsXml, string.Empty);
 
                 return new RepositoryPackageInfoResult
                 {
@@ -108,9 +106,6 @@ namespace CMI.Manager.Repository.Systems.Rosetta
                 };
             }
 
-            // Make sure that the temporary folder is deleted
-            DeleteTemporaryDirectory(Path.Combine(Settings.Default.TempStoragePath, elasticArchiveRecord.PrimaryDataLink));
-
             return new RepositoryPackageInfoResult
             {
                 Success = false,
@@ -119,20 +114,29 @@ namespace CMI.Manager.Repository.Systems.Rosetta
             
         }
         
-        public async Task<RepositoryPackage> BuildRepositoryPackageAsync(ElasticArchiveRecord archiveRecord, string zipFileName)
+        public async Task<RepositoryPackage> BuildRepositoryPackageAsync(ElasticArchiveRecord archiveRecord, string metsXml, string zipFileName)
         {
             var files = new List<RepositoryFile>();
             var rootFolder = new List<RepositoryFolder>();
 
-            var fileUrl = $@"{Path.Combine(Settings.Default.TempStoragePath, archiveRecord.PrimaryDataLink)}\ie.xml";
-            var mets = Mets.LoadFromFile(fileUrl);
+            var mets = Mets.Deserialize(metsXml);
 
-            var folder = mets.GetImportFolderName();
-
-            var sourcePath = Path.Combine(Path.GetDirectoryName(fileUrl), folder);
-            Log.Information($"Package Source Path: {sourcePath}");
             var totalFileSize = 0L;
-            CalculateFolderAndFileStructures(sourcePath,  rootFolder, files, ref totalFileSize);
+            if (mets.FileSec?.FileGrp != null)
+            {
+                foreach (var file in GetFiles(mets.FileSec.FileGrp.Cast<object>()))
+                {
+                    totalFileSize += file.SIZE;
+                    var name = Path.GetFileName(file.FLocat?.FirstOrDefault()?.Href ?? file.ID);
+                    files.Add(new RepositoryFile
+                    {
+                        PhysicalName = name,
+                        Exported = true,
+                        MimeType = file.MIMETYPE,
+                        Id = file.ID
+                    });
+                }
+            }
 
             var preZip = DateTime.Now;
             var result = new RepositoryPackage
@@ -151,57 +155,26 @@ namespace CMI.Manager.Repository.Systems.Rosetta
             return await Task.FromResult(result);
         }
 
-
-        private void CalculateFolderAndFileStructures(string rootPath, List<RepositoryFolder> folders, List<RepositoryFile> files, ref long totalFileSize)
+        private static IEnumerable<FileType> GetFiles(IEnumerable<object> items)
         {
-            var subFolders = new List<RepositoryFolder>();
-            var subdirs = Directory.GetDirectories(rootPath);
-            var subFiles = new List<RepositoryFile>();
-            // Get the files in the repository directory and copy to the local directory
-            foreach (var file in Directory.GetFiles(rootPath))
+            foreach (var item in items)
             {
-                var fileInfo = new FileInfo(file);
-                if (fileInfo.Exists)
+                switch (item)
                 {
-                    totalFileSize += fileInfo.Length;
-                    var id = fileInfo.Name.Contains('_')
-                        ? fileInfo.Name.Substring(0, fileInfo.Name.IndexOf('_'))
-                        : fileInfo.Name.Substring(0, fileInfo.Name.Length - fileInfo.Extension.Length);
-                    
-                    subFiles.Add(new RepositoryFile
-                    {
-                        PhysicalName = fileInfo.Name,
-                        Exported = true,
-                        MimeType = fileInfo.Extension,
-                        Id = id
-                    });
+                    case FileType file:
+                        yield return file;
+                        break;
+                    case FileGrpType grp:
+                        foreach (var child in GetFiles(grp.Items))
+                        {
+                            yield return child;
+                        }
+                        break;
                 }
             }
-
-            files.AddRange(subFiles);
-
-            foreach (var subDir in subdirs)
-            {
-
-                subFolders.Add(new RepositoryFolder()
-                {
-                    LogicalName = subDir,
-                    PhysicalName = subDir,
-                    Id = subDir
-                });
-                CalculateFolderAndFileStructures(subDir, subFolders, files, ref totalFileSize);
-            }
-
-            if (subFolders.Count > 0)
-            {
-                folders.Add(new RepositoryFolder
-                {
-                    Files = subFiles,
-                    Folders = subFolders
-                });
-            }
         }
-       
+
+
         private void BuildZipFile(string archiveRecordId, string primaryDataLink, string zipFilename)
         {
             var fileUrl = $@"{Path.Combine(Settings.Default.TempStoragePath, primaryDataLink)}\ie.xml";

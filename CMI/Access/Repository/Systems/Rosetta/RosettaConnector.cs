@@ -20,6 +20,8 @@ namespace CMI.Access.Repository.Systems.Rosetta
         private readonly string password = Settings.Default.RepositoryPassword;
         private readonly string username = Settings.Default.RepositoryUser;
         private readonly string exportIeUrl = Settings.Default.RepositoryExportIEUrl;
+        private readonly string serviceUrl = Settings.Default.RepositoryServiceUrl;
+
 
         public RosettaConnector(HttpClient httpClient)
         {
@@ -61,6 +63,27 @@ namespace CMI.Access.Repository.Systems.Rosetta
                 }
                 throw;
             }
+        }
+
+        public async Task<string> GetIntellectualEntityMetsAsync(string entityId)
+        {
+            var url = $"{serviceUrl}/rest/v0/ies/{entityId}/mets";
+            try
+            {
+                var response = await httpClient.GetAsync(url);
+                if (response.IsSuccessStatusCode)
+                {
+                    return await response.Content.ReadAsStringAsync();
+                }
+
+                Log.Error("Failed to get METS for entity {entityId}: {statusCode}", entityId, response.StatusCode);
+            }
+            catch (HttpRequestException ex)
+            {
+                Log.Error(ex, "{source} - HTTP request failed: {message}", this, ex.Message);
+            }
+
+            return null;
         }
 
         private async Task<bool> WaitForCompletitionAsync(string processUrl, CancellationToken stopToken)
