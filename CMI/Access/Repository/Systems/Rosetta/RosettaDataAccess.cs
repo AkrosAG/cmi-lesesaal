@@ -57,6 +57,11 @@ public class RosettaDataAccess : IRosettaDataAccess
         return success;
     }
 
+    public async Task<string> GetIntellectualEntityMets(string entityId)
+    {
+        return await rosettaConnector.GetIntellectualEntityMetsAsync(entityId);
+    }
+
     public async Task<KeyValuePair<bool, string>> PingRosetta()
     {
         return await rosettaConnector.PingRosetta();
