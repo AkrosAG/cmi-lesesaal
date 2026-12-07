@@ -94,6 +94,7 @@ namespace CMI.Manager.Asset
 
                 cfg.ReceiveEndpoint(BusConstants.AssetManagerSchdeduleForPackageSyncMessageQueue, ec => { ec.Consumer(ctx.Resolve<ScheduleForPackageSyncConsumer>); });
                 cfg.ReceiveEndpoint(BusConstants.AssetManagerUpdatePrimaerdatenAuftragStatusMessageQueue, ec => { ec.Consumer(ctx.Resolve<UpdatePrimaerdatenAuftragStatusConsumer>); });
+                cfg.ReceiveEndpoint(BusConstants.AssetManagerDeleteViewerFiles, ec => { ec.Consumer(ctx.Resolve<DeleteViewerFilesConsumer>); });
              
                 helper.SubscribeAllSettingsInAssembly(Assembly.GetExecutingAssembly(), cfg);
                 helper.SubscribeAllSettingsInAssembly(Assembly.GetAssembly(typeof(AssetPreparationEngine)), cfg);
