@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Xml;
+using System.Xml.Linq;
 
 namespace CMI.Engine.PackageMetadata.Systems.Rosetta.Schema
 {
@@ -123,6 +124,37 @@ namespace CMI.Engine.PackageMetadata.Systems.Rosetta.Schema
             }
 
             return folderNode;
+        }
+
+        /// <summary>
+        ///     Reads the generalFileCharacteristics (e.g. fileSizeBytes, fileMIMEType) of all files in one pass.
+        ///     Key is the amdSec ID, which is referenced by the ADMID attribute of a file.
+        /// </summary>
+        public static IDictionary<string, IDictionary<string, string>> GetGeneralFileCharacteristics(this Mets mets)
+        {
+            var result = new Dictionary<string, IDictionary<string, string>>();
+            foreach (var amdSec in mets.AmdSec ?? new List<AmdSecType>())
+            {
+                if (amdSec.ID == null || amdSec.TechMD == null || !amdSec.TechMD.Any() ||
+                    !(amdSec.TechMD[0].MdWrap?.Item is MdSecTypeMdWrapXmlData wrapper) || wrapper.Any == null || !wrapper.Any.Any())
+                {
+                    continue;
+                }
+
+                var section = XDocument.Parse(wrapper.Any[0].OuterXml).Descendants().FirstOrDefault(n =>
+                    n.Attributes().Any(a => a.Name.LocalName.Equals("id") && a.Value.Equals(Section.GeneralFileCharacteristics)));
+                if (section == null)
+                {
+                    continue;
+                }
+
+                result[amdSec.ID] = section.Descendants()
+                    .Where(n => n.Name.LocalName.Equals("key") && n.Attribute("id") != null)
+                    .GroupBy(n => n.Attribute("id").Value)
+                    .ToDictionary(g => g.Key, g => g.First().Value);
+            }
+
+            return result;
         }
 
         public static string GetImportFolderName(this Mets mets)

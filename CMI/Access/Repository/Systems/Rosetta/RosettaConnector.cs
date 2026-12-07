@@ -1,10 +1,12 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Xml;
 using System.Xml.Linq;
 
 using CMI.Access.Repository.Properties;
@@ -20,6 +22,7 @@ namespace CMI.Access.Repository.Systems.Rosetta
         private readonly string password = Settings.Default.RepositoryPassword;
         private readonly string username = Settings.Default.RepositoryUser;
         private readonly string exportIeUrl = Settings.Default.RepositoryExportIEUrl;
+        private readonly string serviceUrl = Settings.Default.RepositoryServiceUrl;
 
         public RosettaConnector(HttpClient httpClient)
         {
@@ -61,6 +64,49 @@ namespace CMI.Access.Repository.Systems.Rosetta
                 }
                 throw;
             }
+        }
+
+        public async Task<string> GetIntellectualEntityMetsAsync(string entityId)
+        {
+            var url = $"{serviceUrl}/rest/v0/ies/{entityId}/mets";
+            try
+            {
+                var response = await httpClient.GetAsync(url);
+                if (response.IsSuccessStatusCode)
+                {
+                    return ExtractMets(await response.Content.ReadAsStringAsync());
+                }
+
+                Log.Error("Failed to get METS for entity {entityId}: {statusCode}", entityId, response.StatusCode);
+            }
+            catch (HttpRequestException ex)
+            {
+                Log.Error(ex, "{source} - HTTP request failed: {message}", this, ex.Message);
+            }
+            catch (XmlException ex)
+            {
+                Log.Error(ex, "{source} - Invalid METS response for entity {entityId}: {message}", this, entityId, ex.Message);
+            }
+
+            return null;
+        }
+
+        // Rosetta may wrap the METS in an <ie><record> element (as CDATA or as child element)
+        private static string ExtractMets(string responseXml)
+        {
+            var root = XDocument.Parse(responseXml).Root;
+            if (root == null || root.Name.LocalName != "ie")
+            {
+                return responseXml;
+            }
+
+            var record = root.Descendants().FirstOrDefault(e => e.Name.LocalName == "record");
+            if (record == null)
+            {
+                return responseXml;
+            }
+
+            return record.HasElements ? record.Elements().First().ToString() : record.Value;
         }
 
         private async Task<bool> WaitForCompletitionAsync(string processUrl, CancellationToken stopToken)
