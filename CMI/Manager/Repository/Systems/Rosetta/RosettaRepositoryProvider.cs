@@ -124,15 +124,39 @@ namespace CMI.Manager.Repository.Systems.Rosetta
             var totalFileSize = 0L;
             if (mets.FileSec?.FileGrp != null)
             {
+                // SIZE and MIMETYPE are not set on the file elements, they are in the technical metadata (amdSec)
+                var characteristics = mets.GetGeneralFileCharacteristics();
                 foreach (var file in GetFiles(mets.FileSec.FileGrp.Cast<object>()))
                 {
-                    totalFileSize += file.SIZE;
+                    var fileCharacteristics = file.ADMID?.Split(' ')
+                        .Where(characteristics.ContainsKey)
+                        .Select(id => characteristics[id])
+                        .FirstOrDefault();
+
+                    var size = file.SIZE;
+                    if (fileCharacteristics != null && fileCharacteristics.TryGetValue(SectionGeneralFileCharacteristics.FileSizeBytes, out var sizeValue)
+                        && long.TryParse(sizeValue, out var parsedSize))
+                    {
+                        size = parsedSize;
+                    }
+
+                    var mimeType = file.MIMETYPE;
+                    if (fileCharacteristics != null && fileCharacteristics.TryGetValue(SectionGeneralFileCharacteristics.FileMIMEType, out var mimeValue))
+                    {
+                        mimeType = mimeValue;
+                    }
+
+                    string originalName = null;
+                    fileCharacteristics?.TryGetValue(SectionGeneralFileCharacteristics.FileOriginalName, out originalName);
+
+                    totalFileSize += size;
                     var name = Path.GetFileName(file.FLocat?.FirstOrDefault()?.Href ?? file.ID);
                     files.Add(new RepositoryFile
                     {
                         PhysicalName = name,
+                        SipOriginalName = originalName,
                         Exported = true,
-                        MimeType = file.MIMETYPE,
+                        MimeType = mimeType,
                         Id = file.ID
                     });
                 }

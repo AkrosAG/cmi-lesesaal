@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
@@ -73,7 +74,7 @@ namespace CMI.Access.Repository.Systems.Rosetta
                 var response = await httpClient.GetAsync(url);
                 if (response.IsSuccessStatusCode)
                 {
-                    return await response.Content.ReadAsStringAsync();
+                    return ExtractMets(await response.Content.ReadAsStringAsync());
                 }
 
                 Log.Error("Failed to get METS for entity {entityId}: {statusCode}", entityId, response.StatusCode);
@@ -84,6 +85,24 @@ namespace CMI.Access.Repository.Systems.Rosetta
             }
 
             return null;
+        }
+
+        // Rosetta may wrap the METS in an <ie><record> element (as CDATA or as child element)
+        private static string ExtractMets(string responseXml)
+        {
+            var root = XDocument.Parse(responseXml).Root;
+            if (root == null || root.Name.LocalName != "ie")
+            {
+                return responseXml;
+            }
+
+            var record = root.Descendants().FirstOrDefault(e => e.Name.LocalName == "record");
+            if (record == null)
+            {
+                return responseXml;
+            }
+
+            return record.HasElements ? record.Elements().First().ToString() : record.Value;
         }
 
         private async Task<bool> WaitForCompletitionAsync(string processUrl, CancellationToken stopToken)
