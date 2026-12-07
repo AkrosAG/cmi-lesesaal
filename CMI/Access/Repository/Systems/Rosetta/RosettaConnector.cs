@@ -6,6 +6,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Xml;
 using System.Xml.Linq;
 
 using CMI.Access.Repository.Properties;
@@ -22,7 +23,6 @@ namespace CMI.Access.Repository.Systems.Rosetta
         private readonly string username = Settings.Default.RepositoryUser;
         private readonly string exportIeUrl = Settings.Default.RepositoryExportIEUrl;
         private readonly string serviceUrl = Settings.Default.RepositoryServiceUrl;
-
 
         public RosettaConnector(HttpClient httpClient)
         {
@@ -82,6 +82,10 @@ namespace CMI.Access.Repository.Systems.Rosetta
             catch (HttpRequestException ex)
             {
                 Log.Error(ex, "{source} - HTTP request failed: {message}", this, ex.Message);
+            }
+            catch (XmlException ex)
+            {
+                Log.Error(ex, "{source} - Invalid METS response for entity {entityId}: {message}", this, entityId, ex.Message);
             }
 
             return null;
