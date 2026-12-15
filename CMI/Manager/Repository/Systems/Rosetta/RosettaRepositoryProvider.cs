@@ -202,11 +202,7 @@ namespace CMI.Manager.Repository.Systems.Rosetta
         private void BuildZipFile(string archiveRecordId, string primaryDataLink, string zipFilename)
         {
             var fileUrl = $@"{Path.Combine(Settings.Default.TempStoragePath, primaryDataLink)}\ie.xml";
-            var mets = Mets.LoadFromFile(fileUrl);
-
-            var folder = mets.GetImportFolderName();
-
-            var sourcePath = Path.Combine(Path.GetDirectoryName(fileUrl), folder);
+            var entityPath = Path.GetDirectoryName(fileUrl);
             var targetFile = Path.Combine(Settings.Default.FileCopyDestinationPath, zipFilename + ".zip");
             var zipBaseDir = Path.Combine(Settings.Default.TempStoragePath, zipFilename);
 
@@ -214,7 +210,12 @@ namespace CMI.Manager.Repository.Systems.Rosetta
             var headerDir = Path.Combine(zipBaseDir, "header");
             Directory.CreateDirectory(headerDir);
 
-            RosettaDataAccess.CopyDirectory(sourcePath, contentDir);
+            // All representations (e.g. modified and preservation master) are listed in the METS, so all of them must be in the zip.
+            // File names are prefixed with the unique file id, so they can share the content folder.
+            foreach (var representationDir in Directory.GetDirectories(entityPath))
+            {
+                RosettaDataAccess.CopyDirectory(representationDir, contentDir);
+            }
 
             if (File.Exists(targetFile))
             {
